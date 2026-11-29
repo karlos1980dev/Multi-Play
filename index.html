@@ -3065,20 +3065,17 @@ body.cor5 {
     </div>
 
 
-    <b
-        id="apostarBtn"
-        disabled
-    >
-
-        Apostar
-
-        <br>
-
-        <span id="contadorMarcados">
-            Times 0
-        </span>
-
-    </button>
+   <button
+    type="button"
+    id="apostarBtn"
+    disabled
+>
+    Apostar
+    <br>
+    <span id="contadorMarcados">
+        Times 0
+    </span>
+</button>
 
 </div>
 
@@ -11576,7 +11573,7 @@ async function carregarJogos(dataSelecionada = null) {
                SOMENTE HOJE
             ============================================= */
 
-            /* /* =============================================
+            /* =============================================
    OCULTAR JOGOS QUE JÁ COMEÇARAM
    SOMENTE PARA HOJE
 
@@ -12612,65 +12609,93 @@ const FAIXAS_COTACAO_PADRAO = {
    GERAR COTAÇÃO ALEATÓRIA
 ========================================================= */
 
-function gerarCotacaoPadrao(tipo) {
 
-    const faixa =
-        FAIXAS_COTACAO_PADRAO[tipo];
+function gerarCotacaoPadrao(tipo, fixtureId) {
+    const faixa = FAIXAS_COTACAO_PADRAO[tipo];
 
-    if (!faixa) {
-        return 1.00;
+    if (!faixa || !fixtureId) {
+        return null;
     }
 
-    const minimo = faixa[0];
+    const chave = `multiPlayOddFixa_${fixtureId}`;
+    let salvas = {};
+
+    try {
+        salvas = JSON.parse(
+            localStorage.getItem(chave) || "{}"
+        );
+    } catch (erro) {
+        salvas = {};
+    }
+
+    /* Reutiliza a cotação já gerada */
+    if (salvas[tipo] !== undefined) {
+        return salvas[tipo];
+    }
+
+    /* Gera somente se ainda não existir */
+    const minimo = Math.max(1.01, faixa[0]);
     const maximo = faixa[1];
 
-    const valor =
-        minimo +
-        Math.random() *
-        (maximo - minimo);
-
-    return Number(
-        valor.toFixed(2)
+    const valor = Number(
+        (minimo + Math.random() * (maximo - minimo)).toFixed(2)
     );
+
+    salvas[tipo] = valor;
+
+    localStorage.setItem(
+        chave,
+        JSON.stringify(salvas)
+    );
+
+    return valor;
 }
+
 
 
 /* =========================================================
    GERAR TODAS AS COTAÇÕES
 ========================================================= */
 
-function gerarCotacoesPadrao() {
+
+function gerarCotacoesPadrao(fixtureId) {
+
+    if (!fixtureId) {
+        console.warn("ID do jogo não informado!");
+        return null;
+    }
 
     return {
 
         casa:
-            gerarCotacaoPadrao("casa"),
+            gerarCotacaoPadrao("casa", fixtureId),
 
         empate:
-            gerarCotacaoPadrao("empate"),
+            gerarCotacaoPadrao("empate", fixtureId),
 
         fora:
-            gerarCotacaoPadrao("fora"),
+            gerarCotacaoPadrao("fora", fixtureId),
 
         ambas:
-            gerarCotacaoPadrao("ambas"),
+            gerarCotacaoPadrao("ambas", fixtureId),
 
         mais2:
-            gerarCotacaoPadrao("mais2"),
+            gerarCotacaoPadrao("mais2", fixtureId),
 
         menos2:
-            gerarCotacaoPadrao("menos2"),
+            gerarCotacaoPadrao("menos2", fixtureId),
 
         casaFora:
-            gerarCotacaoPadrao("casaFora"),
+            gerarCotacaoPadrao("casaFora", fixtureId),
 
         casaEmpate:
-            gerarCotacaoPadrao("casaEmpate"),
+            gerarCotacaoPadrao("casaEmpate", fixtureId),
 
         empateFora:
-            gerarCotacaoPadrao("empateFora")
+            gerarCotacaoPadrao("empateFora", fixtureId)
     };
 }
+
 function obterLogoTime(jogo, lado) {
 
     if (!jogo) return "";
@@ -13123,8 +13148,7 @@ if (!imagemB) {
    MOSTRA IMEDIATAMENTE NOS BOTÕES
 ===================================================== */
 
-const cotacoesPadrao =
-    gerarCotacoesPadrao();
+const cotacoesPadrao = gerarCotacoesPadrao(fixtureId);
 
 
 console.log(
@@ -18140,109 +18164,89 @@ const CACHE_VALIDO =
         cotacoesEmBusca.delete(chave);
     }
 }
-async function carregarCotacaoDoJogo(
-    duelo,
-    fixtureId
-) {
 
-    if (!duelo || !fixtureId) {
-        return;
-    }
+async function carregarCotacaoDoJogo(duelo, fixtureId) {
+    if (!duelo || !fixtureId) return;
 
+    const botoes = duelo.querySelectorAll(
+        ".btn-odd, .btn-cotacao, [data-escolha]"
+    );
 
-    /* =========================================
-       MOSTRAR CARREGANDO
-    ========================================= */
+    botoes.forEach(botao => {
+        botao.disabled = true;
+        botao.dataset.valor = "";
+        botao.textContent = "--";
+    });
 
-    duelo
-        .querySelectorAll(
-            ".valor-cotacao"
-        )
-        .forEach(
-            span => {
-                span.textContent = "...";
+    try {
+        const cotacao = await buscarCotacao(fixtureId);
+
+        function oddValida(valor) {
+            if (
+                valor === null ||
+                valor === undefined ||
+                valor === ""
+            ) {
+                return false;
             }
+
+            const numero = Number(valor);
+
+            return Number.isFinite(numero) && numero > 1;
+        }
+
+        if (!cotacao) {
+            console.warn(
+                "Odds não disponíveis para o jogo:",
+                fixtureId
+            );
+            return;
+        }
+
+        const casa = Number(cotacao.casa);
+        const empate = Number(cotacao.empate);
+        const fora = Number(cotacao.fora);
+
+        const dados = {
+            Casa: casa,
+            Empate: empate,
+            Fora: fora
+        };
+
+        Object.entries(dados).forEach(([escolha, odd]) => {
+            const botao = duelo.querySelector(
+                `[data-escolha="${escolha}"]`
+            );
+
+            if (!botao) return;
+
+            if (!oddValida(odd)) {
+                botao.textContent = "--";
+                botao.dataset.valor = "";
+                botao.disabled = true;
+                return;
+            }
+
+            botao.dataset.valor = odd.toFixed(2);
+            botao.textContent = odd.toFixed(2);
+            botao.disabled = false;
+        });
+
+        console.log("✅ COTAÇÕES REAIS APLICADAS:", {
+            fixtureId,
+            casa,
+            empate,
+            fora
+        });
+
+    } catch (erro) {
+        console.error(
+            "Erro ao carregar cotação da API:",
+            erro
         );
-
-
-    /* =========================================
-       TENTA API PRIMEIRO
-    ========================================= */
-
-    const cotacao =
-        await buscarCotacao(
-            fixtureId
-        );
-
-
-    /* =========================================
-       API/FIREBASE ENCONTROU
-    ========================================= */
-
-    if (cotacao) {
-
-        aplicarCotacaoNoBotao(
-            duelo,
-            "Casa",
-            cotacao.casa
-        );
-
-        aplicarCotacaoNoBotao(
-            duelo,
-            "Empate",
-            cotacao.empate
-        );
-
-        aplicarCotacaoNoBotao(
-            duelo,
-            "Fora",
-            cotacao.fora
-        );
-
-        console.log(
-            "✅ COTAÇÃO APLICADA:",
-            fixtureId
-        );
-
-        return;
-
     }
-
-
-    /* =========================================
-       NENHUMA COTAÇÃO
-       → PADRÃO
-    ========================================= */
-
-    console.warn(
-        "⚠️ API/FIREBASE SEM COTAÇÃO. USANDO PADRÃO:",
-        fixtureId
-    );
-
-
-    const padrao =
-        gerarCotacoesPadrao();
-
-
-    aplicarCotacaoNoBotao(
-        duelo,
-        "Casa",
-        padrao.casa
-    );
-
-    aplicarCotacaoNoBotao(
-        duelo,
-        "Empate",
-        padrao.empate
-    );
-
-    aplicarCotacaoNoBotao(
-        duelo,
-        "Fora",
-        padrao.fora
-    );
-
 }
+
 
 function aplicarCotacaoNoBotao(
     duelo,
