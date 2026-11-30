@@ -3973,7 +3973,7 @@ let saldoJogador = 0;
    CONFIGURAÇÕES
 ========================================================= */
 
-const LIMITE = 2000;
+const LIMITE = 1000;
 
 const chavePix =
     "a779076a-56a2-46ad-bb37-f0de8b87e2be";
@@ -16514,6 +16514,54 @@ function inicializarControleCashOut(aposta) {
 
     return aposta.cashOutControle;
 }
+
+
+/* =====================================================
+   CARREGAR INDICAÇÃO E JOGADOR
+===================================================== */
+
+async function inicializarIndicacaoEJogador() {
+    try {
+        await carregarIndicacao();
+        await carregarJogador();
+
+        console.log("✅ Indicação e jogador carregados!");
+
+    } catch (erro) {
+        console.error("Erro ao carregar indicação/jogador:", erro);
+    }
+}
+
+inicializarIndicacaoEJogador();
+
+
+/* =====================================================
+   SELEÇÃO DOS DIAS
+   SEM RECARREGAR A PÁGINA
+===================================================== */
+
+document.addEventListener("DOMContentLoaded", function () {
+
+    const container = document.getElementById("diasContainer");
+
+    if (!container) return;
+
+    container.addEventListener("click", function (event) {
+
+        const botao = event.target.closest(".btn-dia");
+
+        if (!botao) return;
+
+        console.log("📅 Dia selecionado:", botao.textContent.trim());
+
+        // Não recarrega a página.
+        // Deixe a função existente de seleção de dias
+        // cuidar da atualização dos jogos.
+
+    });
+
+});
+
 /* =========================================================
    INICIALIZAR JOGOS
    CORRIGE A ORDEM DOS BOTÕES
@@ -19435,7 +19483,7 @@ function atualizarPlacarNaTela(
 
                         <span class="separador">
 
-                            x
+                         x
 
                         </span>
 
@@ -22892,141 +22940,85 @@ function confirmarMaioridade(maiorDe18) {
    VERIFICAR TERMO E CONFIRMAR MAIORIDADE
 ============================================================ */
 
+
+/* ========================================================
+   CONTROLE DO MODAL DE 18 ANOS
+   true = PAUSADO
+   false = ATIVO
+======================================================== */
+
+const PAUSAR_MODAL_18_ANOS = true;
+
+
 function verificarTermo18() {
 
-    const anoInput =
-        document.getElementById("anoNascimento18");
-
-    const checkbox =
-        document.getElementById("aceitoTermo18");
-
-    const modal =
-        document.getElementById("meuModal");
-
+    const modal = document.getElementById("meuModal");
 
     /* ========================================================
-       VERIFICAR ANO
+       MODAL PAUSADO
     ======================================================== */
 
-    if (
-        !anoInput ||
-        !anoInput.value.trim()
-    ) {
+    if (PAUSAR_MODAL_18_ANOS) {
 
-        alert(
-            "⚠️ Informe seu ano de nascimento."
-        );
+        if (modal) {
+            modal.hidden = true;
+            modal.style.setProperty("display", "none", "important");
+        }
 
-        return;
+        return true;
     }
 
-
-    const anoNascimento =
-        parseInt(
-            anoInput.value,
-            10
-        );
-
-
-    const anoAtual =
-        new Date().getFullYear();
-
-
     /* ========================================================
-       VALIDAR ANO
+       VALIDAÇÃO ORIGINAL
     ======================================================== */
+
+    const anoInput = document.getElementById("anoNascimento18");
+    const checkbox = document.getElementById("aceitoTermo18");
+
+    if (!anoInput || !anoInput.value.trim()) {
+        alert("⚠️ Informe seu ano de nascimento.");
+        return false;
+    }
+
+    const anoNascimento = parseInt(anoInput.value, 10);
+    const anoAtual = new Date().getFullYear();
 
     if (
         isNaN(anoNascimento) ||
         anoNascimento < 1900 ||
         anoNascimento > anoAtual
     ) {
-
-        alert(
-            "⚠️ Informe um ano de nascimento válido."
-        );
-
-        return;
+        alert("⚠️ Informe um ano de nascimento válido.");
+        return false;
     }
 
-
-    /* ========================================================
-       CALCULAR IDADE
-    ======================================================== */
-
-    const idade =
-        anoAtual - anoNascimento;
-
+    const idade = anoAtual - anoNascimento;
 
     if (idade < 18) {
-
-        alert(
-            "🔞 Você precisa ter 18 anos ou mais para continuar."
-        );
-
-        return;
+        alert("🔞 Você precisa ter 18 anos ou mais para continuar.");
+        return false;
     }
 
-
-    /* ========================================================
-       VERIFICAR TERMO
-    ======================================================== */
-
-    if (
-        !checkbox ||
-        !checkbox.checked
-    ) {
-
-        alert(
-            "⚠️ Você precisa marcar e aceitar o termo antes de continuar."
-        );
-
-        return;
+    if (!checkbox || !checkbox.checked) {
+        alert("⚠️ Você precisa marcar e aceitar o termo antes de continuar.");
+        return false;
     }
 
-
-    /* ========================================================
-       TUDO CONFIRMADO
-    ======================================================== */
-
-    localStorage.setItem(
-        "maiorDe18",
-        "sim"
-    );
-
-    localStorage.setItem(
-        "termoMaioridadeAceito",
-        "sim"
-    );
-
-    localStorage.setItem(
-        "anoNascimento18",
-        String(anoNascimento)
-    );
-
-    localStorage.setItem(
-        "dataConfirmacaoMaioridade",
-        new Date().toISOString()
-    );
-
-
-    /* ========================================================
-       FECHAR SOMENTE AGORA
-    ======================================================== */
+    localStorage.setItem("maiorDe18", "sim");
+    localStorage.setItem("termoMaioridadeAceito", "sim");
+    localStorage.setItem("anoNascimento18", String(anoNascimento));
+    localStorage.setItem("dataConfirmacaoMaioridade", new Date().toISOString());
 
     if (modal) {
-
         modal.hidden = true;
-
-        modal.style.setProperty(
-            "display",
-            "none",
-            "important"
-        );
-
+        modal.style.setProperty("display", "none", "important");
     }
 
+    return true;
 }
+
+/* Disponibilizar para o HTML */
+window.verificarTermo18 = verificarTermo18;
 
 /* ============================================================
    MODAL DE ESPERA DOS JOGOS
@@ -23779,6 +23771,18 @@ function obterIndicadorCadastro() {
 await carregarIndicacao();
 await carregarJogador();
 document.addEventListener("DOMContentLoaded", function () { const container = document.getElementById("diasContainer"); if (!container) return; container.addEventListener("click", function (event) { const botao = event.target.closest(".btn-dia"); if (!botao) return; console.log("🔄 Atualizando página..."); setTimeout(function () { window.location.reload(); }, 100); }); }); 
+function fecharModal18() {
+    const modal = document.getElementById("meuModal");
+
+    if (modal) {
+        modal.hidden = true;
+        modal.style.display = "none";
+        modal.style.visibility = "hidden";
+        modal.classList.remove("ativo", "show", "open");
+    }
+}
+
+fecharModal18();
 </script>
 </body>
 
